@@ -1,4 +1,4 @@
-# Diabéteszes Retinopátia Szűrőhálózat — Kamerák helyszínválasztása (Budapest + Pest megye)
+# Diabéteszes Retinopátia Szűrőhálózat: Kamerák helyszínválasztása (Budapest + Pest megye)
 
 Ez a projekt azt segít eldönteni, hogy a **20 darab fundus kamerát** (10 háziorvosi rendelő + 10 diabetológiai / szakrendelői helyszín) hova érdemes telepíteni Budapesten és Pest megyében, hogy a lehető legtöbb cukorbeteg gyorsan, arányosan és fennakadásmentesen eljusson szemfenék-szűrésre.
 
