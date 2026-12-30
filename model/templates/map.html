@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>DR pilot helyszíntérkép</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: light;
+  --page: #efeee8; --slide: #efeee8; --surface: #fbfbf8; --ink: #1e2230; --ink-2: #4a4f5e; --muted: #8a8d96;
+  --axis: #c9c8bf; --border: rgba(31,45,107,.18); --wash: rgba(31,45,107,.07); --navy: #1f2d6b;
+  --gp: #d64541; --dm: #1f9d8a; --river: #a9c6e8;
+  --q0: #eaf0fb; --q1: #d3e1f6; --q2: #a9c4ec; --q3: #7ba3e0; --q4: #4f7fcf; --q5: #2d56aa; --q6: #1b3478;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; }
+body { background: var(--page); color: var(--ink); font: 16px/1.4 "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif; }
+/* the 16:9 slide: laid out at 1600×900, scaled to fit and centred */
+.slide { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; transform-origin: 0 0; background: var(--slide);
+  padding: 24px 56px 28px; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 14px; overflow: hidden; }
+.top { height: 84px; }
+h1 { margin: 0; padding-bottom: 10px; border-bottom: 1px solid #6b6d75; font-size: 30px; line-height: 1.2; font-weight: 600; letter-spacing: .24em; text-transform: uppercase; color: #2b2d33; }
+.subq { margin: 8px 0 0; font-size: 21px; line-height: 1.3; font-weight: 400; color: var(--ink); }
+.seg { display: inline-flex; background: var(--surface); border: 1px solid var(--border); border-radius: 11px; padding: 3px; flex: none; }
+.seg button { border: 0; background: none; color: var(--ink-2); font: inherit; font-size: 15px; padding: 7px 13px; border-radius: 8px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px; }
+.seg button[aria-pressed="true"] { background: var(--wash); color: var(--ink); font-weight: 600; box-shadow: inset 0 0 0 1px var(--border); }
+.seg button svg { width: 15px; height: 15px; }
+button:focus-visible { outline: 2px solid var(--q4); outline-offset: 2px; }
+.stage { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+#map { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+#map:active { cursor: grabbing; }
+.ov { position: absolute; z-index: 3; }
+.viewsw { right: 16px; top: 16px; box-shadow: 0 2px 10px rgba(0,0,0,.08); }
+.kpis, .legend { background: color-mix(in srgb, var(--surface) 88%, transparent); border-radius: 12px; padding: 12px 16px; }
+.kpis { transition: opacity .25s; }
+.kpis.away { opacity: 0; }
+.kpis { left: 12px; top: 12px; display: flex; flex-direction: column; gap: 18px; pointer-events: none; }
+.kpis b { display: block; font-size: 40px; line-height: 1; font-weight: 650; letter-spacing: -.02em; }
+.kpis span { display: block; font-size: 15px; color: var(--ink-2); margin-top: 5px; }
+.legend { left: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; color: var(--ink-2); pointer-events: none; }
+.legend .keys { display: flex; flex-direction: column; gap: 6px; }
+.legend .keys span { display: inline-flex; align-items: center; gap: 9px; }
+.ramp .sw { display: flex; margin-top: 4px; } .ramp .sw i { width: 30px; height: 10px; }
+.ramp .sw i:first-child { border-radius: 3px 0 0 3px; } .ramp .sw i:last-child { border-radius: 0 3px 3px 0; }
+.ramp .tk { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 2px; }
+.tip { position: fixed; pointer-events: none; z-index: 10; background: var(--surface); color: var(--ink); border: 1px solid var(--border);
+  border-radius: 10px; padding: 8px 11px; font-size: 13px; box-shadow: 0 6px 24px rgba(0,0,0,.14); max-width: 300px; opacity: 0; transition: opacity .12s; }
+.tip b { display: block; font-size: 14px; } .tip span { color: var(--ink-2); display: block; }
+.tr { right: 16px; top: 16px; display: flex; gap: 10px; align-items: center; }
+.listbtn { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--navy); background: var(--navy); color: #fff; font: inherit;
+  font-size: 15px; font-weight: 600; padding: 9px 15px; border-radius: 11px; cursor: pointer; box-shadow: 0 2px 10px rgba(31,45,107,.18); }
+.listbtn svg { width: 16px; height: 16px; }
+.listbtn[aria-expanded="true"] { background: var(--surface); color: var(--navy); box-shadow: none; }
+.drawer { right: 16px; top: 68px; bottom: 14px; width: 700px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+  box-shadow: 0 12px 34px rgba(31,45,107,.14); padding: 12px 18px 8px; display: flex; flex-direction: column; }
+.drawer[hidden] { display: none; }
+.dh { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #6b6d75; padding-bottom: 8px; margin-bottom: 4px; }
+.dh h2 { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; color: #2b2d33; }
+.dh button { border: 0; background: none; font: inherit; font-size: 26px; line-height: 1; color: var(--ink-2); cursor: pointer; padding: 0 4px; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; overflow: auto; min-height: 0; }
+.cols h3 { margin: 6px 0 0; font-size: 13px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--navy); }
+.cols h4 { margin: 6px 0 2px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.site { display: grid; grid-template-columns: 24px 1fr; gap: 0 10px; padding: 3px 6px; margin: 0 -6px; border-radius: 8px; cursor: pointer; }
+.site:hover, .site.on { background: var(--wash); }
+.site .no { font-style: normal; width: 22px; height: 22px; display: grid; place-items: center; color: #fff; font-size: 11.5px; font-weight: 700; border-radius: 50%; background: var(--gp); margin-top: 1px; }
+.site.dm .no { border-radius: 5px; background: var(--dm); }
+.site b { display: block; font-size: 13.5px; font-weight: 600; line-height: 1.25; }
+.site span { display: block; font-size: 12.5px; color: var(--ink-2); line-height: 1.25; }
+svg text { font-family: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif; }
+.lbl { font-weight: 600; fill: var(--ink); paint-order: stroke; stroke: var(--surface); stroke-linejoin: round; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="slide" id="slide">
+  <header class="top"><h1>Hová kerül a 20 pilot kamera?</h1><p class="subq">A kamerák Budapesten és Pest vármegyében, a diabéteszesek számának arányában</p></header>
+
+  <div class="stage">
+    <svg id="map" role="img" aria-label="Budapest és Pest vármegye térképe a 20 pilot kamerával"></svg>
+    <div class="ov kpis" id="kpis"></div>
+    <div class="ov tr">
+      <button type="button" class="listbtn" id="listBtn" aria-expanded="false" aria-controls="drawer"><svg viewBox="0 0 16 16" aria-hidden="true"><g fill="currentColor"><circle cx="2.5" cy="3.5" r="1.5"/><circle cx="2.5" cy="8" r="1.5"/><circle cx="2.5" cy="12.5" r="1.5"/><rect x="6" y="2.6" width="9" height="1.8" rx=".9"/><rect x="6" y="7.1" width="9" height="1.8" rx=".9"/><rect x="6" y="11.6" width="9" height="1.8" rx=".9"/></g></svg>Helyszínek listája</button>
+      <div class="seg viewsw" role="group" aria-label="Térképnézet">
+        <button type="button" data-view="region" aria-pressed="true">Budapest + Pest vármegye</button>
+        <button type="button" data-view="bp" aria-pressed="false">Budapest közelről</button>
+      </div>
+    </div>
+    <aside class="ov drawer" id="drawer" hidden aria-label="A 20 kiválasztott helyszín">
+      <div class="dh"><h2>A 20 kiválasztott helyszín</h2><button type="button" id="drawerX" aria-label="Lista bezárása">×</button></div>
+      <div class="cols" id="cols"></div>
+    </aside>
+    <div class="ov legend">
+      <div class="keys">
+        <span><svg width="18" height="18"><circle cx="9" cy="9" r="7.5" fill="var(--gp)"/></svg>Háziorvosi rendelő (10)</span>
+        <span><svg width="18" height="18"><rect x="2" y="2" width="14" height="14" rx="3.5" fill="var(--dm)"/></svg>Diabetológiai szakrendelés (10)</span>
+        <span><svg width="18" height="18"><path transform="translate(9,9)" d="M0,-8L2,-2.6L7.6,-2.5L3.1,1L4.7,6.5L0,3.2L-4.7,6.5L-3.1,1L-7.6,-2.5L-2,-2.6Z" fill="var(--navy)"/></svg>Semmelweis leletezőközpont</span>
+      </div>
+      <div class="ramp">Becsült diabéteszes / km²
+        <div class="sw" id="sw"></div>
+        <div class="tk"><span>kevés</span><span>sok</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="tip" class="tip" role="tooltip"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script>const D = __DATA__;</script>
+<script>
+(() => {
+// ---------------------------------------------------------------- slide fit + theme
+const slideEl = document.getElementById("slide");
+const SLW = 1600, SLH = 900;
+function fit() {
+  const w = document.documentElement.clientWidth, h = document.documentElement.clientHeight;
+  const k = Math.min(w / SLW, h / SLH) || 1;
+  slideEl.style.transform = `translate(${(w - SLW * k) / 2}px,${(h - SLH * k) / 2}px) scale(${k})`;
+}
+fit();
+addEventListener("resize", fit);
+
+// ---------------------------------------------------------------- helpers
+const HU = d3.formatLocale({ decimal: ",", thousands: " ", grouping: [3], currency: ["", " Ft"], percent: "%" });
+const fmt = HU.format(","), pct = HU.format(".0%");
+const K = D.kpi, P = D.params, Q = K.quota;
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const short = a => a.replace(/^\d{4}\s+[^,]+,\s*/, "");
+const camStat = new Map(D.cams.map(c => [c.id, c]));
+
+// ---------------------------------------------------------------- three headline numbers
+const tiles = [
+  ["20 kamera", `${Q["gp|Budapest"] + Q["spec|Budapest"]} Budapesten, ${Q["gp|Pest"] + Q["spec|Pest"]} Pest vármegyében`],
+  [pct(K.pct_within_20 / 100), "20 percen belül elér egy kamerát"],
+  [fmt(K.screenings_per_year), "szűrés évente"],
+];
+d3.select("#kpis").selectAll("div").data(tiles).join("div").html(d => `<b>${d[0]}</b><span>${d[1]}</span>`);
+
+// ---------------------------------------------------------------- map
+const STG = document.querySelector(".stage"), W = STG.clientWidth, H = STG.clientHeight;
+const svg = d3.select("#map").attr("viewBox", `0 0 ${W} ${H}`);
+const proj = d3.geoMercator().fitExtent([[20, 20], [W - 20, H - 20]], D.region);
+const path = d3.geoPath(proj);
+const root = svg.append("g");
+const gArea = root.append("g"), gLines = root.append("g"), gSites = root.append("g"), gLbl = root.append("g");
+const nse = s => s.attr("vector-effect", "non-scaling-stroke");
+
+const A = D.areas.filter(a => a.geom && a.km2);
+A.forEach(a => { a.dens = a.dm / a.km2; });
+const ramp = d3.range(7).map(i => `var(--q${i})`);
+const densScale = d3.scaleThreshold().domain([10, 20, 40, 80, 160, 320]).range(ramp);
+d3.select("#sw").selectAll("i").data(ramp).join("i").style("background", d => d);
+nse(gArea.selectAll("path").data(A).join("path").attr("d", d => path(d.geom)).style("fill", d => densScale(d.dens))
+  .style("stroke", "var(--surface)").style("stroke-width", .5));
+nse(gLines.append("path").attr("d", path(D.rivers)).style("fill", "none").style("stroke", "var(--river)").style("stroke-width", 2.2).style("stroke-linecap", "round"));
+nse(gLines.append("path").attr("d", path(D.budapest)).style("fill", "none").style("stroke", "var(--ink-2)").style("stroke-width", 1.4));
+nse(gLines.append("path").attr("d", path(D.region)).style("fill", "none").style("stroke", "var(--axis)").style("stroke-width", 1.2));
+
+const xy = d => proj([d.lon, d.lat]);
+// numbering = list order: Budapest GP, Budapest diabetology, Pest GP, Pest diabetology
+const ROM = { I: 1, V: 5, X: 10, L: 50 };
+const roman = s => { const m = /^([IVXL]+)\./.exec(s); if (!m) return 999; let v = 0; [...m[1]].forEach((c, i, a) => { const x = ROM[c], y = ROM[a[i + 1]] || 0; v += x < y ? -x : x; }); return v; };
+const placeOf = (kind, d) => kind === "dm" ? d.town : d.name;
+const byPlace = (a, b) => roman(placeOf(a.kind, a.d)) - roman(placeOf(b.kind, b.d)) || placeOf(a.kind, a.d).localeCompare(placeOf(b.kind, b.d), "hu");
+const GROUPS = [];
+["Budapest", "Pest"].forEach(reg => ["gp", "dm"].forEach(kind => {
+  const items = (kind === "gp" ? D.gp.filter(d => d.role === "primary") : D.spec.filter(d => d.sel))
+    .filter(d => d.region === reg).map(d => ({ kind, d })).sort(byPlace);
+  GROUPS.push({ reg, kind, items });
+}));
+const marks = GROUPS.flatMap(g => g.items);
+marks.forEach((m, i) => { m.no = i + 1; });
+const mk = gSites.selectAll("g.m").data(marks.slice().reverse()).join("g").style("cursor", "pointer")
+  .on("pointermove", (e, m) => tip(e, siteTip(m))).on("pointerleave", () => { hideTip(); if (!listOpen) hl(null); })
+  .on("pointerenter", (e, m) => hl(m.no, true))
+  .on("click", (e, m) => { e.stopPropagation(); if (!listOpen) toggleList(true); hl(m.no, true); });
+mk.each(function (m) {
+  const g = d3.select(this);
+  if (m.kind === "dm") g.append("rect").attr("x", -9.5).attr("y", -9.5).attr("width", 19).attr("height", 19).attr("rx", 4.5)
+    .style("fill", "var(--dm)").style("stroke", "#fff").style("stroke-width", 1.8);
+  else g.append("circle").attr("r", 10.5).style("fill", "var(--gp)").style("stroke", "#fff").style("stroke-width", 1.8);
+  g.append("text").attr("text-anchor", "middle").attr("dy", "0.36em").style("fill", "#fff").style("font-size", "11px")
+    .style("font-weight", 700).style("pointer-events", "none").text(m.no);
+});
+const seXY = proj([D.se.lon, D.se.lat]);
+const seG = gSites.append("g")
+  .on("pointermove", e => tip(e, `<b>Semmelweis leletezőközpont</b><span>Itt értékelik mind a 20 kamera képeit</span>`)).on("pointerleave", hideTip);
+seG.append("path").attr("d", d3.symbol(d3.symbolStar, 300)()).style("fill", "var(--navy)").style("stroke", "#fff").style("stroke-width", 1.6);
+
+// labels: Pest towns at full view, Budapest districts once zoomed in
+const lblData = marks.map(m => ({ p: xy(m.d), text: m.kind === "dm" ? m.d.town : m.d.name, bp: m.d.region === "Budapest", size: 14.5, r: 12 }));
+lblData.push({ p: proj(d3.geoCentroid(D.budapest)), text: "Budapest", city: true, size: 16, r: 0 });
+const lbl = gLbl.selectAll("text").data(lblData).join("text").attr("class", "lbl").text(d => d.text);
+
+let k = 1;
+function place() {
+  const ks = k * (svg.node().clientWidth || W) / W;
+  mk.attr("transform", m => `translate(${xy(m.d)})scale(${1 / ks})`);
+  seG.attr("transform", `translate(${seXY})scale(${1 / ks})`);
+  const boxes = marks.map(m => { const p = xy(m.d), r = 11 / ks; return { x: p[0] - r, y: p[1] - r, w: 2 * r, h: 2 * r }; });
+  const hit = b => boxes.some(o => b.x < o.x + o.w && b.x + b.w > o.x && b.y < o.y + o.h && b.y + b.h > o.y);
+  lbl.each(function (d) {
+    const el = d3.select(this);
+    if ((d.bp && k < 2.2) || (d.city && k >= 2.2)) { el.style("display", "none"); return; }
+    el.style("display", null).style("font-size", d.size / ks + "px").style("stroke-width", 4 / ks);
+    const bw = this.getComputedTextLength(), bh = d.size / ks, r = d.r / ks, g = 3 / ks, p = d.p;
+    const opts = d.city ? [[-60 / ks, -40 / ks, "end"], [0, -50 / ks, "middle"]] :
+      [[r + g, bh * .35, "start"], [-r - g, bh * .35, "end"], [0, -r - g, "middle"], [0, r + bh, "middle"]];
+    let ok = false;
+    for (const o of opts) {
+      const x0 = o[2] === "start" ? p[0] + o[0] : o[2] === "end" ? p[0] + o[0] - bw : p[0] - bw / 2;
+      const b = { x: x0, y: p[1] + o[1] - bh, w: bw, h: bh };
+      if (!hit(b)) { boxes.push(b); el.attr("x", p[0] + o[0]).attr("y", p[1] + o[1]).attr("text-anchor", o[2]); ok = true; break; }
+    }
+    if (!ok) el.style("display", "none");
+  });
+}
+new ResizeObserver(() => place()).observe(svg.node());
+const zoom = d3.zoom().scaleExtent([.5, 16])
+  .on("zoom", e => { root.attr("transform", e.transform); if (e.transform.k !== k) { k = e.transform.k; place(); } });
+svg.call(zoom).on("dblclick.zoom", null);
+const dur = reduce ? 0 : 750;
+const bpBox = path.bounds(D.budapest), regionBox = path.bounds(D.region);
+const DRAWER = 716;   // drawer width + right margin
+let listOpen = false, curView = "region";
+// fit a box into the part of the map that is not covered by the headline numbers or the list
+function fitBox([[x0, y0], [x1, y1]], pad, leftReserve) {
+  const L = leftReserve, R = listOpen ? W - DRAWER : W;
+  const kk = Math.min((R - L - 2 * pad) / (x1 - x0), (H - 2 * pad) / (y1 - y0));
+  return d3.zoomIdentity.translate((L + R) / 2, H / 2).scale(kk).translate(-(x0 + x1) / 2, -(y0 + y1) / 2);
+}
+function setView(v) {
+  curView = v;
+  d3.selectAll("[data-view]").attr("aria-pressed", function () { return this.dataset.view === v; });
+  const t = v === "bp" ? fitBox(bpBox, 24, listOpen ? 0 : 300) : listOpen ? fitBox(regionBox, 20, 0) : d3.zoomIdentity;
+  svg.transition().duration(dur).call(zoom.transform, t);
+}
+function zoomPoint(p, kk) {
+  const R = listOpen ? W - DRAWER : W;
+  svg.transition().duration(dur).call(zoom.transform, d3.zoomIdentity.translate(R / 2, H / 2).scale(kk).translate(-p[0], -p[1]));
+}
+d3.selectAll("[data-view]").on("click", function () { setView(this.dataset.view); });
+
+// ---------------------------------------------------------------- tooltips
+const tipEl = document.getElementById("tip");
+function tip(e, html) {
+  tipEl.innerHTML = html; tipEl.style.opacity = 1;
+  const r = tipEl.getBoundingClientRect(), pad = 14;
+  let x = e.clientX + pad, y = e.clientY + pad;
+  if (x + r.width > innerWidth - 8) x = e.clientX - r.width - pad;
+  if (y + r.height > innerHeight - 8) y = e.clientY - r.height - pad;
+  tipEl.style.left = Math.max(8, x) + "px"; tipEl.style.top = Math.max(8, y) + "px";
+}
+function hideTip() { tipEl.style.opacity = 0; }
+function siteTip(m) {
+  const d = m.d, cs = camStat.get(d.id);
+  const title = m.kind === "dm" ? d.name : `Háziorvosi rendelő · ${d.name}`;
+  return `<b>${title}</b><span>${short(d.addr)}</span>${cs ? `<span>${fmt(cs.screened)} szűrés évente</span>` : ""}`;
+}
+
+// ---------------------------------------------------------------- site list
+const street = a => {
+  const s = a.replace(/^\d{4}\s+[^,]+,\s*/, "").replace(/\s+/g, " ").trim();
+  if (!/[A-ZÁÉÍÓÖŐÚÜŰ]{3,}/.test(s)) return s;           // NEAK lists some addresses in capitals
+  const l = s.toLocaleLowerCase("hu");
+  return l.charAt(0).toLocaleUpperCase("hu") + l.slice(1);
+};
+const cleanName = n => n.replace(/\s+/g, " ").replace(/^Budapest Főváros [IVX]+\. kerület Önkormányzat /, "")
+  .replace(/ Nonprofit Közhasznú Kft\./, "").replace(/,\s*(Budapest( [IVX]+\.)?|Dabas)$/, "").trim();
+const KIND = { gp: "Háziorvosi rendelők", dm: "Diabetológiai szakrendelések" };
+const cols = d3.select("#cols");
+["Budapest", "Pest"].forEach(reg => {
+  const col = cols.append("div");
+  col.append("h3").text(reg === "Budapest" ? "Budapest" : "Pest vármegye");
+  GROUPS.filter(g => g.reg === reg).forEach(g => {
+    col.append("h4").text(`${KIND[g.kind]} (${g.items.length})`);
+    g.items.forEach(m => {
+      const d = m.d, row = col.append("div").attr("class", "site " + m.kind).attr("role", "button").attr("tabindex", 0).datum(m);
+      row.append("i").attr("class", "no").text(m.no);
+      const t = row.append("div");
+      if (m.kind === "gp") { t.append("b").text(d.name); t.append("span").text(street(d.addr)); }
+      else { t.append("b").text(cleanName(d.name)); t.append("span").text(`${d.town} · ${street(d.addr)}`); }
+    });
+  });
+});
+const rows = cols.selectAll(".site")
+  .on("pointerenter", (e, m) => hl(m.no))
+  .on("pointerleave", () => hl(null))
+  .on("click", (e, m) => zoomPoint(xy(m.d), m.d.region === "Budapest" ? 7 : 4.5))
+  .on("keydown", (e, m) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); zoomPoint(xy(m.d), m.d.region === "Budapest" ? 7 : 4.5); } });
+function hl(no, scroll) {
+  mk.style("opacity", m => !no || m.no === no ? 1 : .3);
+  mk.filter(m => m.no === no).raise();
+  rows.classed("on", m => m.no === no);
+  if (no && scroll && listOpen) rows.filter(m => m.no === no).node().scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+}
+function toggleList(open) {
+  listOpen = open === undefined ? !listOpen : open;
+  document.getElementById("drawer").hidden = !listOpen;
+  document.getElementById("listBtn").setAttribute("aria-expanded", listOpen);
+  d3.select("#kpis").classed("away", listOpen);
+  if (!listOpen) hl(null);
+  setView(curView);
+}
+document.getElementById("listBtn").addEventListener("click", () => toggleList());
+document.getElementById("drawerX").addEventListener("click", () => toggleList(false));
+
+place();
+try {
+  const q = new URLSearchParams(location.search);
+  if (q.get("view") === "bp") curView = "bp";
+  if (q.get("list") === "1") toggleList(true); else if (curView === "bp") setView("bp");
+} catch (e) {}
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+# OS / Editor / Office temp files
+.DS_Store
+~$*.xlsx
+*.bak
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.pytest_cache/

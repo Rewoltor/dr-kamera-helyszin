@@ -1,0 +1,549 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>DR pilot betegutak</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: light;
+  --page: #efeee8; --slide: #efeee8; --surface: #fbfbf8; --ink: #1e2230; --ink-2: #4a4f5e; --muted: #8a8d96;
+  --grid: #ddd; --axis: #c9c8bf; --border: rgba(31,45,107,.18); --wash: rgba(31,45,107,.07); --navy: #1f2d6b;
+  --c-pat: #2f5fb8; --c-img: #1f9d8a; --c-ref: #d64541; --c-neg: #8a8d96;
+  --land: #edebe4; --city: #dfe8f6; --river: #a9c6e8; --node: #1f2d6b;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; }
+body { background: var(--page); color: var(--ink); font: 16px/1.4 "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif; }
+/* the 16:9 slide: laid out at 1600×900, scaled to fit and centred */
+.slide { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; transform-origin: 0 0; background: var(--slide);
+  padding: 24px 56px 28px; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 14px; overflow: hidden; }
+.top { height: 84px; }
+h1 { margin: 0; padding-bottom: 10px; border-bottom: 1px solid #6b6d75; font-size: 30px; line-height: 1.2; font-weight: 600; letter-spacing: .24em; text-transform: uppercase; color: #2b2d33; }
+.subq { margin: 8px 0 0; font-size: 21px; line-height: 1.3; font-weight: 400; color: var(--ink); }
+.seg { display: inline-flex; background: var(--surface); border: 1px solid var(--border); border-radius: 11px; padding: 3px; flex: none; }
+.seg button { border: 0; background: none; color: var(--ink-2); font: inherit; font-size: 15px; padding: 7px 13px; border-radius: 8px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px; }
+.seg button[aria-pressed="true"] { background: var(--wash); color: var(--ink); font-weight: 600; box-shadow: inset 0 0 0 1px var(--border); }
+.seg button svg { width: 15px; height: 15px; }
+.btn { border: 1px solid var(--navy); background: var(--navy); color: #fff; font: inherit; font-size: 16px; font-weight: 600; padding: 10px 18px; border-radius: 10px; cursor: pointer; }
+.btn.ghost { background: var(--surface); color: var(--ink); border-color: var(--border); font-weight: 500; }
+button:focus-visible { outline: 2px solid var(--c-pat); outline-offset: 2px; }
+.stage { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+.viz { position: relative; width: 100%; height: 100%; }
+.viz svg, .viz canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.viz #nodes { pointer-events: none; }
+.ov { position: absolute; z-index: 3; }
+/* counters + flow switches, top left */
+.panel { left: 16px; top: 16px; width: 290px; display: flex; flex-direction: column; gap: 6px; }
+.month { font-size: 14px; color: var(--ink-2); margin: 0 0 4px 2px; font-variant-numeric: tabular-nums; }
+.month b { color: var(--ink); }
+.fbtn { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 10px; align-items: center; text-align: left; width: 100%;
+  border: 1px solid var(--border); background: var(--surface); color: var(--ink); font: inherit; font-size: 15px; padding: 8px 12px 8px 10px; border-radius: 11px; cursor: pointer; }
+.fbtn .sw { width: 30px; height: 18px; border-radius: 999px; background: var(--k); position: relative; transition: background .15s; }
+.fbtn .sw::after { content: ""; position: absolute; top: 3px; left: 15px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: left .15s; }
+.fbtn b { font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.fbtn[aria-pressed="false"] { color: var(--muted); background: none; }
+.fbtn[aria-pressed="false"] b { color: var(--muted); }
+.fbtn[aria-pressed="false"] .sw { background: var(--axis); }
+.fbtn[aria-pressed="false"] .sw::after { left: 3px; }
+.keys { display: flex; flex-direction: column; gap: 4px; margin: 8px 0 0 4px; font-size: 13.5px; color: var(--ink-2); }
+.keys span { display: inline-flex; align-items: center; gap: 8px; }
+.viewsw { right: 16px; top: 16px; box-shadow: 0 2px 10px rgba(0,0,0,.08); }
+/* follow controls + journey steps, bottom */
+.actions { right: 16px; bottom: 16px; display: flex; gap: 8px; }
+.steps { left: 16px; bottom: 16px; display: flex; gap: 6px; list-style: none; margin: 0; padding: 0; transition: opacity .3s; }
+.steps.idle { opacity: 0; }
+.steps li { display: flex; align-items: center; gap: 8px; font-size: 14.5px; color: var(--muted); background: var(--surface); border: 1px solid var(--border);
+  border-radius: 999px; padding: 6px 13px 6px 6px; transition: color .25s, border-color .25s; }
+.steps li i { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 12px; font-weight: 700; color: #fff; background: var(--axis); }
+.steps li.on { color: var(--ink); font-weight: 600; border-color: var(--k); }
+.steps li.on i, .steps li.done i { background: var(--k); }
+.steps li.done { color: var(--ink-2); }
+.tip { position: fixed; pointer-events: none; z-index: 10; background: var(--surface); color: var(--ink); border: 1px solid var(--border);
+  border-radius: 10px; padding: 8px 11px; font-size: 13px; box-shadow: 0 6px 24px rgba(0,0,0,.16); max-width: 300px; opacity: 0; transition: opacity .12s; }
+.tip b { display: block; font-size: 14px; } .tip span { color: var(--ink-2); display: block; }
+svg text { font-family: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif; }
+.nl { font-weight: 600; fill: var(--ink); paint-order: stroke; stroke: var(--land); stroke-linejoin: round; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="slide" id="slide">
+  <header class="top"><h1>Egy pilotév betegútjai</h1><p class="subq">Hogyan jut el a beteg a háziorvostól a szemészetig?</p></header>
+
+  <div class="stage" id="stage">
+    <div class="viz" id="viz">
+      <svg id="base" aria-hidden="true"></svg>
+      <canvas id="fx" role="img" aria-label="Animált betegutak Budapesten és Pest vármegyében"></canvas>
+      <svg id="nodes" aria-hidden="true"></svg>
+    </div>
+
+    <div class="ov panel" role="group" aria-label="Áramlások be- és kikapcsolása">
+      <div class="month">Pilothónap: <b id="mon">1</b> / 12</div>
+      <button type="button" class="fbtn" data-flow="pat" aria-pressed="true" style="--k:var(--c-pat)"><span class="sw"></span><span>Szűrésre érkezik</span><b id="cScr">0</b></button>
+      <button type="button" class="fbtn" data-flow="img" aria-pressed="true" style="--k:var(--c-img)"><span class="sw"></span><span>Kép leletezésre</span><b id="cImg">0</b></button>
+      <button type="button" class="fbtn" data-flow="neg" aria-pressed="true" style="--k:var(--c-neg)"><span class="sw"></span><span>Negatív, haza</span><b id="cNeg">0</b></button>
+      <button type="button" class="fbtn" data-flow="ref" aria-pressed="true" style="--k:var(--c-ref)"><span class="sw"></span><span>Szemészetre</span><b id="cRef">0</b></button>
+      <div class="keys">
+        <span><svg width="14" height="14"><circle cx="7" cy="7" r="5.5" fill="var(--node)"/></svg>Háziorvosi kamera</span>
+        <span><svg width="14" height="14"><rect x="3.3" y="3.3" width="7.4" height="7.4" transform="rotate(45 7 7)" fill="var(--node)"/></svg>Diabetológiai kamera</span>
+        <span><svg width="14" height="14"><rect x="2" y="2" width="10" height="10" rx="1.5" fill="var(--surface)" stroke="var(--c-ref)" stroke-width="1.8"/></svg>Szemészet</span>
+        <span><svg width="14" height="14"><circle cx="7" cy="7" r="5.6" fill="var(--surface)" stroke="var(--c-ref)" stroke-width="1.8"/><circle cx="7" cy="7" r="2.6" fill="var(--node)"/></svg>Kamera + szemészet egy épületben</span>
+      </div>
+    </div>
+
+    <div class="ov seg viewsw" role="group" aria-label="Térképnézet">
+      <button type="button" data-view="region" aria-pressed="true">Budapest + Pest vármegye</button>
+      <button type="button" data-view="bp" aria-pressed="false">Budapest közelről</button>
+    </div>
+
+    <ol class="ov steps idle" id="steps" aria-live="polite">
+      <li style="--k:var(--c-pat)"><i>1</i>Háziorvoshoz megy</li>
+      <li style="--k:var(--c-pat)"><i>2</i>Retinafotó</li>
+      <li style="--k:var(--c-img)"><i>3</i>Kép a leletezőbe, ő hazamegy</li>
+      <li style="--k:var(--c-ref)"><i>4</i>Értesítés: beutalás</li>
+      <li style="--k:var(--c-ref)"><i>5</i>A legközelebbi szemészetre</li>
+    </ol>
+
+    <div class="ov actions">
+      <button class="btn" id="follow" type="button">Kövessen egy beteget</button>
+      <button class="btn ghost" id="play" type="button">Szünet</button>
+    </div>
+  </div>
+</div>
+<div id="tip" class="tip" role="tooltip"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script>const D = __DATA__;</script>
+<script>
+(() => {
+// ================================================================ slide fit + theme
+const slideEl = document.getElementById("slide");
+const SLW = 1600, SLH = 900;
+let fitK = 1;
+function fit() {
+  const w = document.documentElement.clientWidth, h = document.documentElement.clientHeight;
+  fitK = Math.min(w / SLW, h / SLH) || 1;
+  slideEl.style.transform = `translate(${(w - SLW * fitK) / 2}px,${(h - SLH * fitK) / 2}px) scale(${fitK})`;
+}
+fit();
+
+// ================================================================ helpers
+const HU = d3.formatLocale({ decimal: ",", thousands: " ", grouping: [3], currency: ["", " Ft"], percent: "%" });
+const fmt = HU.format(",");
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const P = D.params;
+const oc = P.outcomes, ocSum = oc.negative + oc.positive + oc.ungradable;
+const sh = { neg: oc.negative / ocSum, pos: oc.positive / ocSum, ung: oc.ungradable / ocSum };
+const severe = P.severe_share_of_positive;
+const PER = __PER__, YEAR = 40; // patients per dot, seconds per pilot year
+const $ = id => document.getElementById(id);
+const tipEl = $("tip");
+const shortName = s => s.length > 46 ? s.slice(0, 44).replace(/[\s,]+\S*$/, "") + "…" : s;
+function showTip(e, html) {
+  tipEl.innerHTML = html; tipEl.style.opacity = 1;
+  const r = tipEl.getBoundingClientRect();
+  let x = e.clientX + 14, y = e.clientY + 14;
+  if (x + r.width > innerWidth - 8) x = e.clientX - r.width - 14;
+  if (y + r.height > innerHeight - 8) y = e.clientY - r.height - 14;
+  tipEl.style.left = Math.max(8, x) + "px"; tipEl.style.top = Math.max(8, y) + "px";
+}
+function hideTip() { tipEl.style.opacity = 0; }
+
+// ================================================================ geometry (fills the whole stage)
+const STG = document.querySelector(".stage"), W = STG.clientWidth, H = STG.clientHeight;
+const proj = d3.geoMercator().fitExtent([[20, 20], [W - 20, H - 20]], D.region);
+const path = d3.geoPath(proj);
+const P2 = (lon, lat) => proj([lon, lat]);
+d3.selectAll("#base, #nodes").attr("viewBox", `0 0 ${W} ${H}`);
+const vb = d3.select("#base").append("g");
+const nse = p => p.attr("vector-effect", "non-scaling-stroke");
+nse(vb.append("path").attr("d", path(D.region)).style("fill", "var(--land)").style("stroke", "none"));
+nse(vb.append("path").attr("d", path(D.budapest)).style("fill", "var(--city)").style("stroke", "none"));
+nse(vb.append("path").attr("d", path(D.rivers)).style("fill", "none").style("stroke", "var(--river)").style("stroke-width", 2).style("stroke-linecap", "round"));
+nse(vb.append("path").attr("d", path(D.budapest)).style("fill", "none").style("stroke", "var(--axis)").style("stroke-width", 1));
+nse(vb.append("path").attr("d", path(D.region)).style("fill", "none").style("stroke", "var(--axis)").style("stroke-width", 1.2));
+
+// ================================================================ nodes
+const gpBy = new Map(D.gp.map(d => [d.id, d])), spBy = new Map(D.spec.map(d => [d.id, d]));
+const cams = D.cams.map(c => { const s = gpBy.get(c.id) || spBy.get(c.id); return { ...c, s, xy: P2(s.lon, s.lat), heat: 0 }; });
+const camBy = new Map(cams.map(c => [c.id, c]));
+const se = { id: "SE", xy: P2(D.se.lon, D.se.lat), heat: 0 };
+const eyeIds = [...new Set(Object.values(D.referral).map(r => r.eye_clinic))];
+const eyes = eyeIds.map(id => { const s = spBy.get(id); return { id, s, xy: P2(s.lon, s.lat), heat: 0, name: s.region === "Budapest" ? shortName(s.name) : s.town }; });
+const eyeBy = new Map(eyes.map(e => [e.id, e]));
+
+const gN = d3.select("#nodes").append("g"), gL = d3.select("#nodes").append("g");
+const eyeG = gN.selectAll("g.eye").data(eyes).join("g");
+// an eye clinic in the same building as a camera is drawn as a red ring around that camera
+// (same building = 0 minutes apart in the drive-time data, not just close on the map)
+eyes.forEach(e => { e.atCam = cams.some(c => D.referral[c.id].eye_clinic === e.id && D.referral[c.id].minutes < .3); });
+eyeG.each(function (e) {
+  if (e.atCam) d3.select(this).append("circle").attr("r", 10).style("fill", "var(--surface)").style("stroke", "var(--c-ref)").style("stroke-width", 2);
+  else d3.select(this).append("rect").attr("x", -5).attr("y", -5).attr("width", 10).attr("height", 10).attr("rx", 1.5)
+    .style("fill", "var(--surface)").style("stroke", "var(--c-ref)").style("stroke-width", 1.8);
+});
+const camG = gN.selectAll("g.cam").data(cams).join("g");
+camG.each(function (c) {
+  const g = d3.select(this);
+  if (c.tier === "gp") g.append("circle").attr("r", 6).style("fill", "var(--node)").style("stroke", "var(--surface)").style("stroke-width", 1.8);
+  else g.append("rect").attr("x", -5).attr("y", -5).attr("width", 10).attr("height", 10).attr("transform", "rotate(45)")
+    .style("fill", "var(--node)").style("stroke", "var(--surface)").style("stroke-width", 1.8);
+});
+const seG = gN.append("g");
+seG.append("path").attr("d", d3.symbol(d3.symbolStar, 340)()).style("fill", "var(--c-img)").style("stroke", "var(--surface)").style("stroke-width", 1.5);
+
+const labels = [
+  { n: se, text: "Semmelweis leletezőközpont", size: 15, r: 13 },
+  ...cams.slice().sort((a, b) => b.screened - a.screened).map(c => ({ n: c, text: c.name, size: 14, r: 10 })),
+];
+const lblSel = gL.selectAll("text").data(labels).join("text").attr("class", "nl").text(d => d.text);
+
+// ================================================================ view (region / Budapest close-up / follow zoom)
+// scale: on-screen px per map unit (canvas + hit testing); uScale: slide px per map unit (marker and label sizes)
+let view = { k: 1, x: 0, y: 0 }, viewAnim = null, viewName = "region", scale = 1, uScale = 1;
+const SAFE = { l: 320, r: 20, t: 20, b: 80 };   // keep zoomed views clear of the overlays
+const fitBox = ([[x0, y0], [x1, y1]], maxK = 8, pad = 30) => {
+  const aw = W - SAFE.l - SAFE.r - 2 * pad, ah = H - SAFE.t - SAFE.b - 2 * pad;
+  const k = Math.max(1, Math.min(maxK, aw / Math.max(1, x1 - x0), ah / Math.max(1, y1 - y0)));
+  return { k, x: SAFE.l + pad + (aw - k * (x1 - x0)) / 2 - k * x0, y: SAFE.t + pad + (ah - k * (y1 - y0)) / 2 - k * y0 };
+};
+const VIEWS = { region: { k: 1, x: 0, y: 0 }, bp: fitBox(path.bounds(D.budapest), 8, 10) };
+function goView(target, ms = 900) {
+  if (reduce || ms === 0) { view = { ...target }; applyView(); return; }
+  viewAnim = { i: d3.interpolateObject({ ...view }, target), t0: performance.now(), ms };
+}
+function stepView(now) {
+  const t = Math.max(0, Math.min(1, (now - viewAnim.t0) / viewAnim.ms));
+  view = viewAnim.i(d3.easeCubicInOut(t));
+  applyView();
+  if (t >= 1) viewAnim = null;
+}
+const toScreen = xy => [xy[0] * view.k + view.x, xy[1] * view.k + view.y];
+function applyView() {
+  if (!(scale > 0)) return;
+  vb.attr("transform", `translate(${view.x},${view.y}) scale(${view.k})`);
+  const u = 1 / uScale;
+  const tf = n => { const q = toScreen(n.xy); return `translate(${q})scale(${u})`; };
+  camG.attr("transform", tf); eyeG.attr("transform", tf); seG.attr("transform", tf(se));
+  placeLabels(u);
+}
+function placeLabels(u) {
+  const boxes = [{ x: 0, y: 0, w: 330, h: 330 }, { x: W - 450, y: 0, w: 450, h: 70 }, { x: 0, y: H - 70, w: W, h: 70 }];
+  const hit = b => b.x < 2 || b.x + b.w > W - 2 || boxes.some(o => b.x < o.x + o.w && b.x + b.w > o.x && b.y < o.y + o.h && b.y + b.h > o.y);
+  for (const n of [se, ...cams]) { const q = toScreen(n.xy); boxes.push({ x: q[0] - 7 * u, y: q[1] - 7 * u, w: 14 * u, h: 14 * u }); }
+  lblSel.each(function (d) {
+    const el = d3.select(this);
+    el.style("display", null).style("font-size", d.size * u + "px").style("stroke-width", 3.5 * u);
+    const q = toScreen(d.n.xy), bw = this.getComputedTextLength(), bh = d.size * u;
+    const r = d.r * u, g = 3 * u;
+    const opts = [[r + g, bh * .35, "start"], [-r - g, bh * .35, "end"], [0, -r - g, "middle"], [0, r + bh, "middle"]];
+    let placed = false;
+    for (const o of opts) {
+      const x0 = o[2] === "start" ? q[0] + o[0] : o[2] === "end" ? q[0] + o[0] - bw : q[0] - bw / 2;
+      const b = { x: x0, y: q[1] + o[1] - bh, w: bw, h: bh };
+      if (!hit(b)) { boxes.push(b); el.attr("x", q[0] + o[0]).attr("y", q[1] + o[1]).attr("text-anchor", o[2]); placed = true; break; }
+    }
+    el.style("display", placed ? null : "none");
+  });
+}
+
+// ================================================================ background crowd (every screened patient, 1 dot = PER people)
+const areaBy = new Map(D.areas.map(a => [a.code, a]));
+const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(6.2832 * v); };
+const homeCache = new Map();
+function homes(u) {
+  if (homeCache.has(u.id)) return homeCache.get(u.id);
+  const a = areaBy.get(u.area);
+  const pts = u.r === "P" && a && a.pts.length ? a.pts.map(p => P2(p[0], p[1]))
+    : d3.range(10).map(() => P2(u.lon + gauss() * .0034, u.lat + gauss() * .0023)); // Budapest: around the GP practice
+  homeCache.set(u.id, pts);
+  return pts;
+}
+const homeOf = r => { const hs = homes(r.u), h0 = hs[(Math.random() * hs.length) | 0]; return [h0[0] + (Math.random() - .5) * 1.4, h0[1] + (Math.random() - .5) * 1.4]; };
+const unitBy = new Map(D.units.map(u => [u.id, u]));
+const routes = [];
+for (const f of D.flows) {
+  const u = unitBy.get(f.f), c = camBy.get(f.t);
+  if (u && c) routes.push({ u, cam: c, a: f.a, m: f.m, rate: f.a / PER / YEAR, acc: Math.random() });
+}
+let hk = 1;
+function curve(a, b, bend) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
+  const s = (hk = (hk * 16807) % 2147483647) & 1 ? 1 : -1;
+  return { a, b, c: [(a[0] + b[0]) / 2 - dy * bend * s, (a[1] + b[1]) / 2 + dx * bend * s], len };
+}
+const bez = (p, t) => { const u = 1 - t; return [u * u * p.a[0] + 2 * u * t * p.c[0] + t * t * p.b[0], u * u * p.a[1] + 2 * u * t * p.c[1] + t * t * p.b[1]]; };
+const ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+const travelDur = len => (.7 + len / 160) * (.9 + Math.random() * .2);
+const agents = [];
+function spawn(r) {
+  const home = homeOf(r);
+  const x = Math.random(), out = x < sh.neg ? "neg" : x < sh.neg + sh.ung ? "ung" : Math.random() < severe ? "sev" : "pos";
+  const dest = out === "neg" ? null : out === "sev" ? se : eyeBy.get(D.referral[r.cam.id].eye_clinic);
+  const seg = curve(home, r.cam.xy, .12);
+  agents.push({ home, cam: r.cam, out, dest, ph: 0, t: 0, seg, dur: travelDur(seg.len), ang: Math.random() * 6.2832, ring: 7 + Math.random() * 6 });
+}
+const count = { scr: 0, img: 0, neg: 0, ref: 0 };
+function advance(ag, dt) {
+  ag.t += dt / ag.dur;
+  if (ag.t < 1) return true;
+  ag.t = 0;
+  if (ag.ph === 0) { ag.ph = 1; ag.dur = .6; ag.cam.heat = Math.min(30, ag.cam.heat + 1); count.scr += PER; }
+  else if (ag.ph === 1) { ag.ph = 2; ag.img = curve(ag.cam.xy, se.xy, .2); ag.dur = .4 + ag.img.len / 380; }
+  else if (ag.ph === 2) { ag.ph = 3; ag.dur = .3; se.heat = Math.min(30, se.heat + 1); count.img += PER; }
+  else if (ag.ph === 3) {
+    ag.ph = 4;
+    if (ag.out === "neg") { ag.seg = curve(ag.cam.xy, ag.home, .1); ag.dur = .5 + ag.seg.len / 230; count.neg += PER; }
+    else { ag.seg = curve(ag.cam.xy, ag.dest.xy, .16); ag.dur = Math.max(.9, travelDur(ag.seg.len)); }
+  } else {
+    if (ag.out !== "neg") { ag.dest.heat = Math.min(30, ag.dest.heat + 1); count.ref += PER; }
+    return false;
+  }
+  return true;
+}
+
+// ================================================================ the followed patient: always a referral, via the GP office
+// legs: 0 home → GP · 1 photo · 2 image → Reading Center while the patient goes home · 3 notification at home · 4 home → nearest eye clinic · 5 arrived
+const stepsEl = $("steps"), stepLis = [...stepsEl.children];
+const STEP_OF_LEG = [0, 1, 2, 3, 4, 4];
+let fol = null, preFollowView = null, endTimer = null;
+// only Pest county patients at Pest county cameras: their trips are long enough to see
+// (≤ 30 min to the camera, as for 95% of them, so the picked trip stays a typical one)
+const FPOOL = routes.filter(r => r.u.r === "P" && r.cam.s.region !== "Budapest" && r.m <= 30);
+const FW = FPOOL.map(r => r.a), FTW = d3.sum(FW);
+const dist = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+const nearestEye = h => d3.least(eyes, e => dist(e.xy, h));
+let lastCam = null;
+function pickJourney() {
+  // draw candidates in proportion to patient numbers, keep one of the longest journeys (and a new camera each time)
+  const cands = [];
+  for (let n = 0; n < 60; n++) {
+    let x = Math.random() * FTW, i = 0;
+    while (i < FPOOL.length - 1 && (x -= FW[i]) > 0) i++;
+    const r = FPOOL[i], home = homeOf(r), eye = nearestEye(home);
+    cands.push({ r, home, eye, score: dist(home, r.cam.xy) + dist(home, eye.xy) + 1.5 * dist(r.cam.xy, eye.xy) + (r.cam === lastCam ? -1e3 : 0) });
+  }
+  cands.sort((a, b) => b.score - a.score);
+  const c = cands[(Math.random() * 4) | 0];
+  lastCam = c.r.cam;
+  return c;
+}
+const legDur = len => 1.3 + len / 85;
+function startFollow() {
+  clearTimeout(endTimer);
+  const { r, home, eye } = pickJourney(), cam = r.cam;
+  stepLis[0].lastChild.textContent = cam.tier === "gp" ? "Háziorvoshoz megy" : "Diabetológiára megy";
+  const L0 = curve(home, cam.xy, .12), img = curve(cam.xy, se.xy, .2), back = { a: cam.xy, b: home, c: [cam.xy[0] + home[0] - L0.c[0], cam.xy[1] + home[1] - L0.c[1]], len: L0.len }, L4 = curve(home, eye.xy, .14);
+  fol = { home, cam, eye, i: 0, t: 0, legs: [
+    { dur: legDur(L0.len), seg: L0 }, { dur: 1.3 }, { dur: Math.max(legDur(img.len), legDur(back.len)), img, back },
+    { dur: 2.2 }, { dur: legDur(L4.len), seg: L4 }, { dur: 1.6 }] };
+  setStep(0);
+  $("follow").textContent = "Kövessen egy másik beteget";
+  if (!running) togglePlay(true);
+  const pts = [home, cam.xy, se.xy, eye.xy];
+  // frame the journey, but never closer than about a third of the county so it keeps its context
+  let [x0, x1] = d3.extent(pts, p => p[0]), [y0, y1] = d3.extent(pts, p => p[1]);
+  const mw = 260, mh = 190, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  if (x1 - x0 < mw) { x0 = cx - mw / 2; x1 = cx + mw / 2; }
+  if (y1 - y0 < mh) { y0 = cy - mh / 2; y1 = cy + mh / 2; }
+  if (!preFollowView) preFollowView = { ...VIEWS[viewName] };
+  goView(fitBox([[x0, y0], [x1, y1]], 4, 40), 1100);
+}
+function setStep(s) {
+  stepsEl.classList.toggle("idle", s < 0);
+  stepLis.forEach((li, i) => { li.classList.toggle("on", i === s); li.classList.toggle("done", s > i || s === 99); });
+}
+function advanceFollow(dt) {
+  fol.t += dt / fol.legs[fol.i].dur;
+  if (fol.t < 1) return;
+  fol.t = 0; fol.i++;
+  if (fol.i >= fol.legs.length) {
+    fol = null; setStep(99);
+    endTimer = setTimeout(() => { if (!fol) { setStep(-1); if (preFollowView) { goView(preFollowView, 1100); preFollowView = null; } } }, 2500);
+    return;
+  }
+  setStep(STEP_OF_LEG[fol.i]);
+}
+
+// ================================================================ canvas
+const cv = $("fx"), ctx = cv.getContext("2d"), vizEl = $("viz");
+let dpr = 1, C = {}, dark = false;
+function readColors() {
+  const cs = getComputedStyle(document.documentElement), g = n => cs.getPropertyValue(n).trim();
+  C = { pat: g("--c-pat"), img: g("--c-img"), ref: g("--c-ref"), neg: g("--c-neg"), ink: g("--ink"), surface: g("--surface") };
+  dark = cs.colorScheme === "dark";
+}
+function resize() {
+  const r = cv.getBoundingClientRect(); dpr = window.devicePixelRatio || 1;
+  if (r.width < 2) return; // hidden or collapsed: keep the last size
+  cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+  scale = r.width / W;
+  uScale = (vizEl.offsetWidth || W) / W;
+  applyView();
+}
+new ResizeObserver(resize).observe(vizEl);
+addEventListener("resize", () => { fit(); resize(); });
+
+const show = { pat: true, img: true, neg: true, ref: true };
+let running = !reduce, yearT = 0, last = performance.now();
+function dot(p, r, col, a, square) {
+  ctx.globalAlpha = a; ctx.fillStyle = col; ctx.beginPath();
+  if (square) ctx.rect(p[0] - r, p[1] - r, 2 * r, 2 * r); else ctx.arc(p[0], p[1], r, 0, 6.2832);
+  ctx.fill();
+}
+function moving(seg, t, col, r, A, square) {
+  const e = ease(t), h = bez(seg, e), tl = bez(seg, Math.max(0, e - .13));
+  const fade = Math.min(1, t * 8, (1 - t) * 10 + .3);
+  ctx.globalAlpha = A * fade * .45; ctx.strokeStyle = col; ctx.lineWidth = r * 1.1;
+  ctx.beginPath(); ctx.moveTo(tl[0], tl[1]); ctx.lineTo(h[0], h[1]); ctx.stroke();
+  dot(h, r, col, A * fade, square);
+}
+function drawAgent(ag, u, A) {
+  if (ag.ph === 0) { if (show.pat) moving(ag.seg, ag.t, C.pat, 1.9 * u, A); return; }
+  if (ag.ph <= 3) {
+    const p = [ag.cam.xy[0] + Math.cos(ag.ang) * ag.ring * u, ag.cam.xy[1] + Math.sin(ag.ang) * ag.ring * u];
+    if (show.pat) dot(p, 1.7 * u, C.pat, A * (ag.ph === 1 ? .95 : .55));
+    if (ag.ph === 2 && show.img) moving(ag.img, ag.t, C.img, 1.6 * u, A, true);
+    return;
+  }
+  if (ag.out === "neg") { if (show.neg) dot(bez(ag.seg, ease(ag.t)), 1.6 * u, C.neg, A * .75 * (1 - ag.t * .85)); return; }
+  if (show.ref) moving(ag.seg, ag.t, C.ref, 2.1 * u, A);
+}
+function trail(seg, t, col, u) {
+  ctx.strokeStyle = col; ctx.lineWidth = 2.2 * u; ctx.globalAlpha = .95; ctx.setLineDash([6 * u, 5 * u]);
+  ctx.beginPath(); ctx.moveTo(seg.a[0], seg.a[1]);
+  const n = 32, e = ease(Math.min(1, t));
+  for (let i = 1; i <= n; i++) { const p = bez(seg, e * i / n); ctx.lineTo(p[0], p[1]); }
+  ctx.stroke(); ctx.setLineDash([]);
+}
+function tag(p, text, u, col) {
+  ctx.globalAlpha = 1; ctx.font = `600 ${14 * u}px "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif`;
+  ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+  ctx.lineWidth = 4 * u; ctx.strokeStyle = C.surface; ctx.lineJoin = "round";
+  ctx.strokeText(text, p[0], p[1] - 12 * u); ctx.fillStyle = col; ctx.fillText(text, p[0], p[1] - 12 * u);
+}
+function drawFollow(u, now) {
+  const f = fol, L = f.legs, i = f.i, t = f.t;
+  ctx.globalCompositeOperation = "source-over";
+  trail(L[0].seg, i === 0 ? t : 1, C.pat, u);
+  if (i >= 2) { trail(L[2].img, i === 2 ? t : 1, C.img, u); trail(L[2].back, i === 2 ? t : 1, C.pat, u); }
+  if (i >= 4) trail(L[4].seg, i === 4 ? t : 1, C.ref, u);
+  // home
+  ctx.globalAlpha = 1; ctx.strokeStyle = C.ink; ctx.lineWidth = 2 * u;
+  ctx.beginPath(); ctx.arc(f.home[0], f.home[1], 5 * u, 0, 6.2832); ctx.stroke();
+  if (i !== 3) tag(f.home, "Otthon", u, C.ink);
+  if (i >= 3) tag([f.eye.xy[0], f.eye.xy[1] + 40 * u], "Szemészet", u, C.ref);
+  let p, col = i >= 3 ? C.ref : C.pat;
+  if (i === 0) p = bez(L[0].seg, ease(t));
+  else if (i === 1) {
+    p = f.cam.xy;
+    const fl = (t * 3) % 1;   // camera flash
+    ctx.globalAlpha = .6 * (1 - fl); ctx.strokeStyle = C.img; ctx.lineWidth = 2 * u;
+    ctx.beginPath(); ctx.arc(p[0], p[1], (8 + fl * 18) * u, 0, 6.2832); ctx.stroke();
+  } else if (i === 2) {
+    p = bez(L[2].back, ease(t));
+    dot(bez(L[2].img, ease(t)), 5 * u, C.img, 1, true);
+  } else if (i === 3) p = f.home;
+  else if (i === 4) p = bez(L[4].seg, ease(t));
+  else p = f.eye.xy;
+  dot(p, 5.5 * u, col, 1);
+  const pulse = 10 + 3.5 * Math.sin(now / 160);
+  ctx.globalAlpha = .9; ctx.strokeStyle = col; ctx.lineWidth = 2 * u;
+  ctx.beginPath(); ctx.arc(p[0], p[1], pulse * u, 0, 6.2832); ctx.stroke();
+  if (i === 3) {   // notification badge pops up at home
+    const b = [p[0] + 14 * u, p[1] - 22 * u], pop = Math.min(1, t * 5);
+    dot(b, 11 * u * pop, C.ref, 1);
+    ctx.fillStyle = "#fff"; ctx.font = `700 ${14 * u * pop}px system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("!", b[0], b[1] + .5 * u);
+  }
+}
+function glow(n, col, basePx, u) {
+  if (n.heat < .05) return;
+  const rr = (basePx + Math.sqrt(n.heat) * 2.6) * u;
+  const g = ctx.createRadialGradient(n.xy[0], n.xy[1], 0, n.xy[0], n.xy[1], rr);
+  g.addColorStop(0, col); g.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.globalAlpha = Math.min(.55, n.heat / 16); ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(n.xy[0], n.xy[1], rr, 0, 6.2832); ctx.fill();
+  if (running) n.heat *= .93;
+}
+function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  if (viewAnim) stepView(now);
+  if (running) {
+    yearT += dt;
+    if (yearT >= YEAR) { yearT -= YEAR; for (const k in count) count[k] = 0; }
+    for (const r of routes) { r.acc += r.rate * dt; while (r.acc >= 1) { r.acc -= 1; spawn(r); } }
+    for (let i = agents.length - 1; i >= 0; i--) if (!advance(agents[i], dt)) { agents[i] = agents[agents.length - 1]; agents.pop(); }
+    if (fol) advanceFollow(dt);
+  }
+  if (scale > 0) {
+    const s = dpr * scale, u = 1 / (uScale * view.k);
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.setTransform(s * view.k, 0, 0, s * view.k, s * view.x, s * view.y);
+    ctx.lineCap = "round";
+    ctx.globalCompositeOperation = dark ? "lighter" : "source-over";
+    for (const c of cams) show.pat ? glow(c, C.pat, 7, u) : (c.heat = 0);
+    for (const e of eyes) show.ref ? glow(e, C.ref, 6, u) : (e.heat = 0);
+    show.img ? glow(se, C.img, 10, u) : (se.heat = 0);
+    const A = fol ? .12 : 1;
+    for (const ag of agents) drawAgent(ag, u, A);
+    if (fol) drawFollow(u, now);
+    ctx.globalAlpha = 1;
+    $("mon").textContent = Math.min(12, Math.floor(yearT / YEAR * 12) + 1);
+    $("cScr").textContent = fmt(count.scr); $("cImg").textContent = fmt(count.img);
+    $("cNeg").textContent = fmt(count.neg); $("cRef").textContent = fmt(count.ref);
+  }
+  requestAnimationFrame(frame);
+}
+
+// ================================================================ controls + hover
+function togglePlay(force) {
+  running = force === undefined ? !running : force;
+  $("play").textContent = running ? "Szünet" : "Lejátszás";
+  last = performance.now();
+}
+$("play").addEventListener("click", () => togglePlay());
+$("follow").addEventListener("click", startFollow);
+d3.selectAll("[data-view]").on("click", function () {
+  viewName = this.dataset.view; preFollowView = null;
+  d3.selectAll("[data-view]").attr("aria-pressed", function () { return this.dataset.view === viewName; });
+  goView(VIEWS[viewName]);
+});
+d3.selectAll("[data-flow]").on("click", function () {
+  const k = this.dataset.flow;
+  show[k] = !show[k];
+  this.setAttribute("aria-pressed", show[k]);
+});
+function nearestNode(e) {
+  const r = vizEl.getBoundingClientRect();
+  const vx = (e.clientX - r.left) / scale, vy = (e.clientY - r.top) / scale;
+  let best = null, bd = 14 * fitK;
+  for (const n of [se, ...cams, ...eyes]) {
+    const q = toScreen(n.xy), d = Math.hypot(q[0] - vx, q[1] - vy) * scale;
+    if (d < bd) { bd = d; best = n; }
+  }
+  return best;
+}
+vizEl.addEventListener("pointermove", e => {
+  const n = nearestNode(e);
+  if (!n) return hideTip();
+  if (n === se) showTip(e, `<b>Semmelweis leletezőközpont</b><span>Itt értékelik mind a 20 kamera képeit</span>`);
+  else if (camBy.has(n.id)) showTip(e, `<b>${n.tier === "gp" ? "Háziorvosi kamera · " + n.name : shortName(n.s.name)}</b><span>${n.s.addr}</span><span>${fmt(n.screened)} szűrés évente</span>`);
+  else showTip(e, `<b>Szemészet · ${n.name}</b><span>${shortName(n.s.name)}</span>`);
+});
+vizEl.addEventListener("pointerleave", hideTip);
+
+readColors(); resize();
+requestAnimationFrame(frame);
+if (!reduce) setTimeout(() => { if (!fol) startFollow(); }, 3000);
+try { if (new URLSearchParams(location.search).get("view") === "bp") setTimeout(() => document.querySelector('[data-view="bp"]').click(), 50); } catch (e) {}
+})();
+</script>
+</body>
+</html>
